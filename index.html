@@ -58,6 +58,8 @@
   .cell.bad{background:var(--bad)!important}
   .cell.good{background:var(--good)!important}
   .cell.end{background:#ffe27a!important}
+  .cell.water{background:radial-gradient(ellipse at 50% 60%, #7cc4ec 0 38%, #cdeefc 40%)!important}
+  .cell.bush{background:radial-gradient(circle at 50% 60%, #7fc66a 0 40%, #d9f2c9 42%)!important}
   .start{grid-column:1 / span 3; grid-row:8; background:#fff!important; flex-direction:row; gap:6px; font-weight:800}
   .token{position:absolute; width:5.2%; aspect-ratio:1; border-radius:50%; transform:translate(-50%,-50%);
     border:3px solid #fff; box-shadow:0 3px 6px rgba(0,0,0,.45); transition:left .2s ease, top .2s ease; z-index:5;
@@ -130,6 +132,8 @@
       🌉 <b>Ponte</b> (6): vai alla 12.<br>
       🍺 <b>Locanda</b> (19): stai fermo 3 turni.<br>
       🕳️ <b>Pozzo</b> (31) e ⛓️ <b>Prigione</b> (52): resti bloccato finché un altro giocatore non arriva lì o finché non fai un doppio.<br>
+      💧 <b>Pozzanghera</b> (11, 25, 38, 47): scivoli indietro di 3 caselle.<br>
+      🌳 <b>Cespuglio</b> (16, 29, 34, 56): ti nascondi e stai fermo 1 turno.<br>
       🌀 <b>Labirinto</b> (42): torni alla 39.<br>
       💀 <b>Scheletro</b> (58): torni alla partenza.<br>
       🎲 Al primo lancio: 6+3 vai alla 26, 5+4 vai alla 53.</p>
@@ -196,6 +200,9 @@ const OCHE = [5,9,14,18,23,27,32,36,41,45,50,54,59];
 const CELLS = {6:["🌉","Ponte","good"],19:["🍺","Locanda","bad"],31:["🕳️","Pozzo","bad"],42:["🌀","Labirinto","bad"],
   52:["⛓️","Prigione","bad"],58:["💀","Scheletro","bad"],63:["🏆","Arrivo","end"]};
 OCHE.forEach(n => CELLS[n] = ["🦢","Oca","oca"]);
+const POZZANGHERE = [11,25,38,47], CESPUGLI = [16,29,34,56];
+POZZANGHERE.forEach(n => CELLS[n] = ["💧","Pozzanghera","water"]);
+CESPUGLI.forEach(n => CELLS[n] = ["🌳","Cespuglio","bush"]);
 const COLORS = ["#e53935","#1e88e5","#43a047","#fb8c00"];
 const MAX_P = 4;
 const r6 = () => 1 + Math.floor(Math.random()*6);
@@ -259,6 +266,8 @@ function landOn(s, p, steps, dir, path, msgs){
     case 31: case 52:
       s.players.forEach(o => { if (o!==p && o.stuck && o.pos===c){ o.stuck=false; msgs.push(`${o.name} è libero!`); } });
       p.stuck = true; msgs.push(c===31 ? "🕳️ Caduto nel pozzo!" : "⛓️ Finito in prigione!"); break;
+    case 11: case 25: case 38: case 47: jump(c-3, "💧 Pozzanghera! Scivola indietro di 3."); break;
+    case 16: case 29: case 34: case 56: p.skip = 1; msgs.push("🌳 Cespuglio: si nasconde e sta fermo 1 turno."); break;
     case 42: jump(39, "🌀 Labirinto! Torna alla 39."); break;
     case 58: jump(0, "💀 Scheletro! Torna alla partenza."); break;
   }
@@ -270,7 +279,7 @@ function nextTurn(s){
   for (let guard=0; guard<50; guard++){
     t = (t+1) % n;
     const q = s.players[t];
-    if (q.skip > 0){ q.skip--; s.log.push(`${q.name} salta il turno (locanda${q.skip?", ancora "+q.skip:""}).`); continue; }
+    if (q.skip > 0){ q.skip--; s.log.push(`${q.name} salta il turno${q.skip?" (ancora "+q.skip+")":""}.`); continue; }
     break;
   }
   s.turn = t;
@@ -361,7 +370,7 @@ function isMyTurn(){
 function renderSide(){
   const cur = S.players[S.turn];
   $("players").innerHTML = S.players.map((p,i)=>{
-    const st = p.pos===63 ? "🏆" : p.stuck ? (p.pos===31?"🕳️ nel pozzo":"⛓️ in prigione") : p.skip ? `🍺 fermo ${p.skip}` : "";
+    const st = p.pos===63 ? "🏆" : p.stuck ? (p.pos===31?"🕳️ nel pozzo":"⛓️ in prigione") : p.skip ? `⏸ fermo ${p.skip}` : "";
     const you = mode!=="local" && p.id===myPid ? " (tu)" : "";
     return `<div class="pl ${i===S.turn&&S.phase==="play"?"cur":""} ${p.online?"":"off"}"><span class="dot" style="background:${p.color}"></span>
       <b>${esc(p.name)}${you}</b><span class="st">casella ${shown[p.id] ?? p.pos}<br>${st}${p.online?"":" 📵"}</span></div>`;
