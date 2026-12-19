@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2f6b3a">
+<title>Gioco dell'Oca</title>
+<style>
+  :root{
+    --bg:#f4ecd8; --ink:#2b2216; --green:#2f6b3a; --green2:#3f8a4c; --card:#fffaf0;
+    --cell:#fdf3d7; --cell2:#f6e3b0; --oca:#cfe8ff; --bad:#ffd2c8; --good:#d6f5cf; --line:#b89a63;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overscroll-behavior:none}
+  button{font:inherit; border:0; border-radius:14px; padding:14px 20px; font-weight:700; font-size:18px;
+    background:var(--green); color:#fff; cursor:pointer; box-shadow:0 3px 0 #1d4625; touch-action:manipulation}
+  button:active{transform:translateY(2px); box-shadow:0 1px 0 #1d4625}
+  button:disabled{background:#a9a9a9; box-shadow:0 3px 0 #7d7d7d; cursor:default}
+  button.sec{background:#fff; color:var(--green); box-shadow:0 3px 0 #c9b98f; border:2px solid var(--green)}
+  input{font:inherit; font-size:20px; padding:12px 14px; border-radius:12px; border:2px solid var(--line);
+    background:#fff; width:100%}
+  .screen{display:none; min-height:100%}
+  .screen.on{display:flex}
+  .center{flex-direction:column; align-items:center; justify-content:center; padding:24px; gap:16px}
+  .box{background:var(--card); border-radius:22px; padding:24px; width:min(460px,100%);
+    box-shadow:0 8px 30px rgba(60,40,10,.15); display:flex; flex-direction:column; gap:14px}
+  h1{margin:0; font-size:40px; text-align:center; color:var(--green)}
+  h2{margin:0; font-size:22px}
+  .sub{text-align:center; opacity:.75; margin-top:-8px}
+  .row{display:flex; gap:10px}
+  .row>*{flex:1}
+  .muted{opacity:.7; font-size:15px}
+  .code{font-size:52px; font-weight:900; letter-spacing:10px; text-align:center; color:var(--green);
+    background:#fff; border-radius:16px; padding:8px; border:3px dashed var(--line)}
+  .plist{display:flex; flex-direction:column; gap:8px}
+  .pl{display:flex; align-items:center; gap:10px; background:#fff; padding:10px 12px; border-radius:12px; font-size:18px}
+  .dot{width:22px; height:22px; border-radius:50%; flex:none; border:2px solid rgba(0,0,0,.25)}
+  .err{color:#b3261e; font-weight:600; text-align:center; min-height:1.2em}
+  .sep{display:flex; align-items:center; gap:10px; opacity:.6}
+  .sep::before,.sep::after{content:""; flex:1; height:1px; background:var(--ink)}
+
+  /* ---- gioco ---- */
+  #game{flex-direction:row; gap:14px; padding:12px; height:100vh; height:100dvh}
+  #boardWrap{flex:1; display:flex; align-items:center; justify-content:center; min-width:0; min-height:0}
+  #board{position:relative; aspect-ratio:9/8; width:min(100%, calc((100dvh - 24px) * 9 / 8)); max-height:100%;
+    background:var(--green); border-radius:18px; padding:6px}
+  #grid{position:absolute; inset:6px; display:grid; grid-template-columns:repeat(9,1fr); grid-template-rows:repeat(8,1fr); gap:3px}
+  .cell{background:var(--cell); border-radius:8px; position:relative; display:flex; align-items:center; justify-content:center;
+    flex-direction:column; overflow:hidden; line-height:1}
+  .cell:nth-child(even){background:var(--cell2)}
+  .cell .n{position:absolute; top:3px; left:5px; font-size:clamp(9px,1.6vmin,15px); font-weight:800; opacity:.7}
+  .cell .ic{font-size:clamp(14px,4vmin,38px)}
+  .cell .lb{font-size:clamp(7px,1.25vmin,12px); font-weight:700; margin-top:2px; text-transform:uppercase; opacity:.8}
+  .cell.oca{background:var(--oca)!important}
+  .cell.bad{background:var(--bad)!important}
+  .cell.good{background:var(--good)!important}
+  .cell.end{background:#ffe27a!important}
+  .start{grid-column:1 / span 3; grid-row:8; background:#fff!important; flex-direction:row; gap:6px; font-weight:800}
+  .token{position:absolute; width:5.2%; aspect-ratio:1; border-radius:50%; transform:translate(-50%,-50%);
+    border:3px solid #fff; box-shadow:0 3px 6px rgba(0,0,0,.45); transition:left .2s ease, top .2s ease; z-index:5;
+    display:flex; align-items:center; justify-content:center; color:#fff; font-weight:900; font-size:clamp(9px,1.8vmin,16px)}
+  .token.cur{animation:pulse 1s infinite}
+  @keyframes pulse{50%{transform:translate(-50%,-50%) scale(1.25)}}
+
+  #side{width:min(340px,38vw); display:flex; flex-direction:column; gap:10px; min-height:0}
+  .panel{background:var(--card); border-radius:16px; padding:12px; box-shadow:0 4px 14px rgba(60,40,10,.12)}
+  #players .pl{padding:8px 10px; font-size:16px; border:3px solid transparent}
+  #players .pl.cur{border-color:var(--green)}
+  #players .pl .st{margin-left:auto; font-size:13px; opacity:.75; text-align:right}
+  .off{opacity:.45}
+  #turnLbl{font-size:20px; font-weight:800; text-align:center}
+  #dice{display:flex; gap:14px; justify-content:center; margin:8px 0}
+  .die{width:64px; height:64px; background:#fff; border-radius:14px; box-shadow:0 3px 0 #c9b98f, inset 0 0 0 2px #e3d4ab;
+    display:grid; grid-template:repeat(3,1fr)/repeat(3,1fr); padding:8px}
+  .die i{width:12px; height:12px; border-radius:50%; background:var(--ink); place-self:center; visibility:hidden}
+  .die.shake{animation:shake .12s infinite}
+  @keyframes shake{25%{transform:rotate(12deg)}75%{transform:rotate(-12deg)}}
+  #rollBtn{width:100%; font-size:24px; padding:18px}
+  #log{flex:1; overflow:auto; font-size:14px; min-height:60px}
+  #log div{padding:4px 0; border-bottom:1px solid #eadfc2}
+  #net{font-size:13px; text-align:center; opacity:.75}
+  #toast{position:fixed; left:50%; top:18px; transform:translateX(-50%) translateY(-150%); background:var(--ink); color:#fff;
+    padding:12px 20px; border-radius:14px; font-size:18px; font-weight:700; z-index:50; transition:transform .25s; max-width:90vw; text-align:center}
+  #toast.on{transform:translateX(-50%) translateY(0)}
+  #win{position:fixed; inset:0; background:rgba(0,0,0,.55); display:none; align-items:center; justify-content:center; z-index:40; padding:20px}
+  #win.on{display:flex}
+  #win .box{text-align:center; align-items:center}
+  #win .big{font-size:80px}
+  .rules{font-size:15px; line-height:1.45}
+  .rules b{color:var(--green)}
+  details summary{cursor:pointer; font-weight:700}
+
+  @media (orientation:portrait){
+    #game{flex-direction:column; height:auto; min-height:100dvh}
+    #board{width:min(100%, 62dvh * 9 / 8)}
+    #side{width:100%; flex-direction:row; flex-wrap:wrap}
+    #side>*{flex:1 1 calc(50% - 10px)}
+    #log{max-height:150px}
+    #quitBtn{flex-basis:100%}
+  }
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<section id="home" class="screen center on">
+  <h1>🦢 Gioco dell'Oca</h1>
+  <div class="sub">2–4 giocatori · stesso tablet o tablet diversi</div>
+  <div class="box">
+    <label class="muted" for="nameIn">Il tuo nome</label>
+    <input id="nameIn" maxlength="14" placeholder="Es. Marco" autocomplete="off">
+    <button id="hostBtn">🌐 Crea partita online</button>
+    <div class="sep">oppure</div>
+    <div class="row">
+      <input id="codeIn" maxlength="4" placeholder="CODICE" style="text-transform:uppercase; letter-spacing:4px; text-align:center" autocomplete="off">
+      <button id="joinBtn" style="flex:none">Entra</button>
+    </div>
+    <div class="sep">oppure</div>
+    <button id="localBtn" class="sec">📱 Gioca su questo dispositivo</button>
+    <button id="resumeBtn" class="sec" style="display:none"></button>
+    <div id="homeErr" class="err"></div>
+  </div>
+  <div class="box">
+    <details class="rules"><summary>📖 Regole</summary>
+      <p>Si lanciano due dadi a turno. Vince chi arriva <b>esattamente</b> alla casella 63: se si supera, si torna indietro dei punti in eccesso.</p>
+      <p>🦢 <b>Oca</b> (5, 9, 14, 18, 23, 27, 32, 36, 41, 45, 50, 54, 59): ti muovi di nuovo degli stessi punti.<br>
+      🌉 <b>Ponte</b> (6): vai alla 12.<br>
+      🍺 <b>Locanda</b> (19): stai fermo 3 turni.<br>
+      🕳️ <b>Pozzo</b> (31) e ⛓️ <b>Prigione</b> (52): resti bloccato finché un altro giocatore non arriva lì o finché non fai un doppio.<br>
+      🌀 <b>Labirinto</b> (42): torni alla 39.<br>
+      💀 <b>Scheletro</b> (58): torni alla partenza.<br>
+      🎲 Al primo lancio: 6+3 vai alla 26, 5+4 vai alla 53.</p>
+    </details>
+  </div>
+</section>
+
+<!-- LOCAL SETUP -->
+<section id="local" class="screen center">
+  <div class="box">
+    <h2>📱 Partita sullo stesso dispositivo</h2>
+    <div id="localNames" class="plist"></div>
+    <div class="row">
+      <button id="lessBtn" class="sec">− Giocatore</button>
+      <button id="moreBtn" class="sec">+ Giocatore</button>
+    </div>
+    <button id="localStart">▶ Inizia</button>
+    <button class="sec back">← Indietro</button>
+  </div>
+</section>
+
+<!-- LOBBY -->
+<section id="lobby" class="screen center">
+  <div class="box">
+    <h2 id="lobbyTitle">Partita online</h2>
+    <div id="lobbyCodeWrap">
+      <div class="muted" style="text-align:center">Codice partita: fallo inserire sull'altro tablet</div>
+      <div id="lobbyCode" class="code">····</div>
+    </div>
+    <div class="muted" id="lobbyLinkWrap" style="text-align:center; word-break:break-all"></div>
+    <div id="lobbyPlayers" class="plist"></div>
+    <div id="lobbyMsg" class="muted" style="text-align:center"></div>
+    <button id="startBtn" disabled>▶ Inizia partita</button>
+    <button class="sec back">← Esci</button>
+  </div>
+</section>
+
+<!-- GAME -->
+<section id="game" class="screen">
+  <div id="boardWrap"><div id="board"><div id="grid"></div></div></div>
+  <div id="side">
+    <div class="panel" id="players"></div>
+    <div class="panel">
+      <div id="turnLbl"></div>
+      <div id="dice"><div class="die" id="d1"></div><div class="die" id="d2"></div></div>
+      <button id="rollBtn">🎲 Lancia i dadi</button>
+      <div id="net"></div>
+    </div>
+    <div class="panel" id="log"></div>
+    <button class="sec" id="quitBtn">Esci dalla partita</button>
+  </div>
+</section>
+
+<div id="win"><div class="box"><div class="big">🏆</div><h2 id="winTxt"></h2>
+  <div id="waitHost" class="muted">In attesa che l'host avvii una nuova partita…</div>
+  <button id="againBtn">🔄 Nuova partita</button><button class="sec" id="winQuit">Torna al menu</button></div></div>
+<div id="toast"></div>
+
+<script src="peerjs.min.js"></script>
+<script>
+"use strict";
+/* ================= REGOLE ================= */
+const OCHE = [5,9,14,18,23,27,32,36,41,45,50,54,59];
+const CELLS = {6:["🌉","Ponte","good"],19:["🍺","Locanda","bad"],31:["🕳️","Pozzo","bad"],42:["🌀","Labirinto","bad"],
+  52:["⛓️","Prigione","bad"],58:["💀","Scheletro","bad"],63:["🏆","Arrivo","end"]};
+OCHE.forEach(n => CELLS[n] = ["🦢","Oca","oca"]);
+const COLORS = ["#e53935","#1e88e5","#43a047","#fb8c00"];
+const MAX_P = 4;
+const r6 = () => 1 + Math.floor(Math.random()*6);
+
+function newState(players){
+  return { phase:"play", seq:0, turn:0, dice:null, winner:null, ev:null, log:["La partita è iniziata! Tocca a "+players[0].name+"."],
+    players: players.map((p,i)=>({ id:p.id, name:p.name, color:COLORS[i], pos:0, skip:0, stuck:false, first:true, online:p.online!==false })) };
+}
+
+// Esegue il lancio del giocatore di turno. Modifica lo stato e registra l'evento da animare.
+function doRoll(s){
+  const p = s.players[s.turn];
+  const d1 = r6(), d2 = r6(), tot = d1+d2, dbl = d1===d2;
+  const path = [], msgs = [];
+  s.dice = [d1,d2];
+  let canMove = true;
+  if (p.stuck){
+    if (dbl){ p.stuck = false; msgs.push(`${p.name} fa un doppio ed esce dal${p.pos===31?" pozzo":"la prigione"}!`); }
+    else { canMove = false; msgs.push(`${p.name} resta bloccato nel${p.pos===31?" pozzo":"la prigione"}.`); }
+  }
+  if (canMove){
+    msgs.unshift(`${p.name} lancia ${d1}+${d2} = ${tot}.`);
+    if (p.first && p.pos===0 && (d1*d2===18 || d1*d2===20)){
+      const to = d1*d2===18 ? 26 : 53;
+      p.pos = to; path.push(to); msgs.push(`Primo lancio fortunato: vola alla ${to}!`);
+    } else {
+      move(s, p, tot, 1, path, msgs);
+    }
+  }
+  p.first = false;
+  s.seq++;
+  s.ev = { seq:s.seq, pid:p.id, dice:[d1,d2], path, msgs };
+  msgs.forEach(m => s.log.push(m));
+  if (p.pos === 63){
+    s.winner = p.id; s.phase = "end"; s.log.push(`🏆 ${p.name} ha vinto!`);
+  } else {
+    nextTurn(s);
+  }
+  if (s.log.length > 60) s.log.splice(0, s.log.length-60);
+}
+
+function move(s, p, steps, dir, path, msgs){
+  let pos = p.pos;
+  for (let i=0;i<steps;i++){
+    if (pos+dir > 63) dir = -1;
+    if (pos+dir < 0) dir = 1;
+    pos += dir; path.push(pos);
+  }
+  if (dir<0 && p.pos+steps>63 && pos<63) msgs.push(`Troppo! Rimbalza indietro alla ${pos}.`);
+  p.pos = pos;
+  landOn(s, p, steps, dir, path, msgs);
+}
+
+function landOn(s, p, steps, dir, path, msgs){
+  const c = p.pos;
+  const jump = (to, txt) => { p.pos = to; path.push(to); msgs.push(txt); };
+  if (OCHE.includes(c)){ msgs.push(`🦢 Oca alla ${c}! Si muove ancora di ${steps}.`); move(s,p,steps,dir,path,msgs); return; }
+  switch(c){
+    case 6:  jump(12, "🌉 Ponte! Va alla 12."); break;
+    case 19: p.skip = 3; msgs.push("🍺 Locanda: sta fermo 3 turni."); break;
+    case 31: case 52:
+      s.players.forEach(o => { if (o!==p && o.stuck && o.pos===c){ o.stuck=false; msgs.push(`${o.name} è libero!`); } });
+      p.stuck = true; msgs.push(c===31 ? "🕳️ Caduto nel pozzo!" : "⛓️ Finito in prigione!"); break;
+    case 42: jump(39, "🌀 Labirinto! Torna alla 39."); break;
+    case 58: jump(0, "💀 Scheletro! Torna alla partenza."); break;
+  }
+}
+
+function nextTurn(s){
+  const n = s.players.length;
+  let t = s.turn;
+  for (let guard=0; guard<50; guard++){
+    t = (t+1) % n;
+    const q = s.players[t];
+    if (q.skip > 0){ q.skip--; s.log.push(`${q.name} salta il turno (locanda${q.skip?", ancora "+q.skip:""}).`); continue; }
+    break;
+  }
+  s.turn = t;
+  s.log.push(`Tocca a ${s.players[t].name}.`);
+}
+
+/* ================= UTILITÀ UI ================= */
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function show(id){ document.querySelectorAll(".screen").forEach(e=>e.classList.toggle("on", e.id===id)); }
+let toastT;
+function toast(t, ms=2200){ const e=$("toast"); e.textContent=t; e.classList.add("on"); clearTimeout(toastT); toastT=setTimeout(()=>e.classList.remove("on"), ms); }
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+const myPid = localStorage.gdoPid || (localStorage.gdoPid = Math.random().toString(36).slice(2,10));
+$("nameIn").value = localStorage.gdoName || "";
+const myName = () => { const v = $("nameIn").value.trim().slice(0,14) || "Giocatore"; localStorage.gdoName = v; return v; };
+let wakeLock = null;
+async function keepAwake(){ try{ if ("wakeLock" in navigator && !wakeLock){ wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release",()=>wakeLock=null);} }catch(e){} }
+document.addEventListener("visibilitychange", ()=>{ if (!document.hidden && mode) keepAwake(); });
+
+/* ================= TABELLONE ================= */
+// Spirale 9x7 dall'angolo in basso a sinistra verso il centro; la riga 8 contiene la partenza.
+const COORD = [[7,0]]; // [riga, colonna] (0-based) — indice 0 = partenza
+(function(){
+  let top=0,bot=6,left=0,right=8; const out=[];
+  while (top<=bot && left<=right){
+    for (let c=left;c<=right;c++) out.push([bot,c]); bot--;
+    for (let r=bot;r>=top;r--) out.push([r,right]); right--;
+    if (top<=bot){ for (let c=right;c>=left;c--) out.push([top,c]); top++; }
+    if (left<=right){ for (let r=top;r<=bot;r++) out.push([r,left]); left++; }
+  }
+  COORD.push(...out.slice(0,63));
+})();
+function buildBoard(){
+  const g = $("grid"); g.innerHTML = "";
+  const st = document.createElement("div"); st.className="cell start"; st.innerHTML="🏁 PARTENZA"; g.appendChild(st);
+  for (let n=1;n<=63;n++){
+    const [r,c] = COORD[n]; const d = document.createElement("div");
+    const sp = CELLS[n];
+    d.className = "cell" + (sp ? " "+sp[2] : "");
+    d.style.gridRow = r+1; d.style.gridColumn = c+1;
+    d.innerHTML = `<span class="n">${n}</span>` + (sp ? `<span class="ic">${sp[0]}</span><span class="lb">${sp[1]}</span>` : "");
+    g.appendChild(d);
+  }
+}
+buildBoard();
+const OFFS = [[-.22,-.2],[.22,-.2],[-.22,.22],[.22,.22]];
+function tokenXY(pos, idx){
+  let [r,c] = COORD[pos];
+  if (pos===0) c = 0.6 + idx*0.55;           // in fila nella partenza
+  const o = pos===0 ? [0,.12] : OFFS[idx];
+  const pad = 6/ $("board").clientWidth * 100; // margine interno in %
+  const x = (c+.5+o[0]) / 9, y = (r+.5+o[1]) / 8;
+  return [pad + x*(100-2*pad), pad + y*(100-2*pad)];
+}
+
+/* ================= STATO & RENDER ================= */
+let mode = null;         // "local" | "host" | "guest"
+let S = null;            // stato corrente (copia per il render)
+let shown = {};          // posizioni visualizzate per giocatore
+let lastSeq = -1;
+let animating = false;
+let pending = null;      // stato arrivato durante un'animazione
+const PIPS = {1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};
+function drawDie(el, v){ el.innerHTML = Array.from({length:9},(_,i)=>`<i style="visibility:${PIPS[v]&&PIPS[v].includes(i)?"visible":"hidden"}"></i>`).join(""); }
+drawDie($("d1"),1); drawDie($("d2"),1);
+
+function placeTokens(){
+  const b = $("board");
+  S.players.forEach((p,i)=>{
+    let t = document.getElementById("tk"+i);
+    if (!t){ t = document.createElement("div"); t.id="tk"+i; t.className="token"; b.appendChild(t); }
+    t.style.background = p.color; t.textContent = (p.name[0]||"?").toUpperCase();
+    const pos = shown[p.id] ?? p.pos;
+    const [x,y] = tokenXY(pos, i);
+    t.style.left = x+"%"; t.style.top = y+"%";
+    t.classList.toggle("cur", S.phase==="play" && i===S.turn && !animating);
+  });
+  for (let i=S.players.length;i<MAX_P;i++){ const t=document.getElementById("tk"+i); if (t) t.remove(); }
+}
+
+function isMyTurn(){
+  if (!S || S.phase!=="play") return false;
+  if (mode==="local") return true;
+  return S.players[S.turn].id === myPid;
+}
+
+function renderSide(){
+  const cur = S.players[S.turn];
+  $("players").innerHTML = S.players.map((p,i)=>{
+    const st = p.pos===63 ? "🏆" : p.stuck ? (p.pos===31?"🕳️ nel pozzo":"⛓️ in prigione") : p.skip ? `🍺 fermo ${p.skip}` : "";
+    const you = mode!=="local" && p.id===myPid ? " (tu)" : "";
+    return `<div class="pl ${i===S.turn&&S.phase==="play"?"cur":""} ${p.online?"":"off"}"><span class="dot" style="background:${p.color}"></span>
+      <b>${esc(p.name)}${you}</b><span class="st">casella ${shown[p.id] ?? p.pos}<br>${st}${p.online?"":" 📵"}</span></div>`;
+  }).join("");
+  if (S.phase==="play"){
+    $("turnLbl").innerHTML = isMyTurn() && mode!=="local" ? "Tocca a te! 🎲" : `Turno di <span style="color:${cur.color}">${esc(cur.name)}</span>`;
+  } else $("turnLbl").textContent = "Partita finita";
+  $("rollBtn").disabled = !isMyTurn() || animating;
+  $("rollBtn").textContent = mode==="local" && S.phase==="play" ? `🎲 Lancia (${cur.name})` : "🎲 Lancia i dadi";
+  $("log").innerHTML = S.log.slice().reverse().map(l=>`<div>${esc(l)}</div>`).join("");
+  const w = S.players.find(p=>p.id===S.winner);
+  if (S.phase==="end" && w && !animating){
+    $("winTxt").textContent = `${w.name} ha vinto!`;
+    $("againBtn").style.display = mode==="guest" ? "none" : "";
+    $("waitHost").style.display = mode==="guest" ? "" : "none";
+    $("win").classList.add("on");
+  } else $("win").classList.remove("on");
+}
+
+// Riceve un nuovo stato (da rete o locale) e, se c'è un nuovo lancio, lo anima.
+async function applyState(ns){
+  if (animating){ pending = ns; return; }
+  if (ns.phase === "lobby"){ S = ns; renderLobby(); return; }
+  const first = !S || S.phase==="lobby" || !$("game").classList.contains("on");
+  S = ns;
+  if (first){ show("game"); shown = {}; lastSeq = ns.ev ? ns.ev.seq : -1; keepAwake(); }
+  if (ns.ev && ns.ev.seq !== lastSeq && !first){
+    lastSeq = ns.ev.seq;
+    animating = true; renderSide();
+    const ev = ns.ev, p = ns.players.find(x=>x.id===ev.pid);
+    // posizioni di partenza: quelle mostrate prima del lancio
+    ns.players.forEach(q=>{ if (shown[q.id]===undefined) shown[q.id]=q.pos; });
+    const dEls = [$("d1"),$("d2")];
+    dEls.forEach(d=>d.classList.add("shake"));
+    for (let k=0;k<6;k++){ drawDie(dEls[0],r6()); drawDie(dEls[1],r6()); await sleep(80); }
+    dEls.forEach(d=>d.classList.remove("shake"));
+    drawDie(dEls[0],ev.dice[0]); drawDie(dEls[1],ev.dice[1]);
+    toast(ev.msgs.join(" "), 1800 + ev.msgs.length*500);
+    await sleep(350);
+    for (const pos of ev.path){ shown[p.id] = pos; placeTokens(); await sleep(190); }
+    await sleep(250);
+    animating = false;
+  } else if (ns.ev){ lastSeq = ns.ev.seq; if (ns.dice){ drawDie($("d1"),ns.dice[0]); drawDie($("d2"),ns.dice[1]); } }
+  else lastSeq = -1; // nuova partita
+  shown = {}; ns.players.forEach(q=>shown[q.id]=q.pos);
+  if (pending){ const p2 = pending; pending = null; S = ns; placeTokens(); renderSide(); return applyState(p2); }
+  placeTokens(); renderSide();
+}
+window.addEventListener("resize", ()=>{ if (S && S.phase!=="lobby") placeTokens(); });
+
+/* ================= MODALITÀ LOCALE ================= */
+let localN = 2;
+function renderLocalNames(){
+  const old = [...document.querySelectorAll("#localNames input")].map(i=>i.value);
+  $("localNames").innerHTML = Array.from({length:localN},(_,i)=>
+    `<div class="pl"><span class="dot" style="background:${COLORS[i]}"></span><input value="${esc(old[i] ?? (i===0?myName():"Giocatore "+(i+1)))}" maxlength="14"></div>`).join("");
+}
+$("localBtn").onclick = ()=>{ localN=2; $("localNames").innerHTML=""; renderLocalNames(); show("local"); };
+$("moreBtn").onclick = ()=>{ if (localN<MAX_P){ localN++; renderLocalNames(); } };
+$("lessBtn").onclick = ()=>{ if (localN>2){ localN--; renderLocalNames(); } };
+$("localStart").onclick = ()=>{
+  const names = [...document.querySelectorAll("#localNames input")].map((i,k)=>i.value.trim()||("Giocatore "+(k+1)));
+  mode = "local"; S = null;
+  applyState(newState(names.map((n,i)=>({id:"L"+i, name:n}))));
+};
+
+/* ================= RETE (PeerJS, host autorevole) ================= */
+const qs = new URLSearchParams(location.search);
+function peerOpts(){
+  const o = { debug:0 };
+  if (qs.get("peerhost")){ o.host=qs.get("peerhost"); o.port=+qs.get("peerport")||443; o.path=qs.get("peerpath")||"/"; o.secure=qs.get("peersecure")!=="0"; }
+  return o;
+}
+const PREFIX = "gioco-oca-it-";
+let peer = null, conn = null, conns = new Map(), H = null, roomCode = null, retryT = null;
+
+function newCode(){ const A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; return Array.from({length:4},()=>A[Math.floor(Math.random()*A.length)]).join(""); }
+function netStatus(t){ $("net").textContent = t; }
+function saveHost(){ try{ localStorage.gdoHost = JSON.stringify({code:roomCode, H, t:Date.now()}); }catch(e){} }
+
+function hostBroadcast(){
+  saveHost();
+  const msg = { t:"state", s:H };
+  conns.forEach(c=>{ if (c.open) try{ c.send(msg); }catch(e){} });
+  applyState(JSON.parse(JSON.stringify(H)));
+}
+
+function startHost(code, resumeState){
+  mode = "host"; roomCode = code; S = null;
+  H = resumeState || { phase:"lobby", players:[{ id:myPid, name:myName(), color:COLORS[0], online:true }] };
+  if (H.phase==="lobby") H.players[0].name = myName();
+  H.players.forEach(p=>p.online = p.id===myPid);
+  show("lobby"); renderLobby();
+  $("lobbyMsg").textContent = "Connessione al server…";
+  peer = new Peer(PREFIX+code, peerOpts());
+  peer.on("open", ()=>{ $("lobbyMsg").textContent = ""; netStatus("🟢 Sei l'host · codice "+code); hostBroadcast(); });
+  peer.on("connection", c=>{
+    c.on("data", d=>onHostMsg(c,d));
+    c.on("close", ()=>{ for (const [pid,cc] of conns) if (cc===c){ conns.delete(pid); const p=H.players.find(x=>x.id===pid);
+        if (p){ if (H.phase==="lobby") H.players=H.players.filter(x=>x!==p); else { p.online=false; toast(p.name+" si è disconnesso"); } } hostBroadcast(); } });
+  });
+  peer.on("disconnected", ()=>{ netStatus("🟠 Riconnessione al server…"); setTimeout(()=>{ if (peer && !peer.destroyed) peer.reconnect(); }, 1500); });
+  peer.on("error", e=>{
+    if (e.type==="unavailable-id"){
+      if (resumeState){ $("lobbyMsg").textContent="Codice ancora occupato, riprovo…"; peer.destroy(); retryT=setTimeout(()=>startHost(code,H),3000); }
+      else { peer.destroy(); startHost(newCode()); }
+    } else if (e.type==="network" || e.type==="server-error" || e.type==="socket-error"){
+      netStatus("🔴 Problema di rete: "+e.type); $("lobbyMsg").textContent = "Impossibile raggiungere il server. Controlla la connessione internet.";
+    }
+  });
+}
+
+function onHostMsg(c, d){
+  if (!d || typeof d!=="object") return;
+  if (d.t==="hello"){
+    const name = String(d.name||"Giocatore").slice(0,14);
+    let p = H.players.find(x=>x.id===d.pid);
+    if (!p){
+      if (H.phase!=="lobby"){ c.send({t:"err", m:"La partita è già iniziata."}); return; }
+      if (H.players.length>=MAX_P){ c.send({t:"err", m:"La partita è piena."}); return; }
+      p = { id:String(d.pid), name, color:COLORS[H.players.length], online:true }; H.players.push(p);
+    }
+    if (H.phase==="lobby") p.name = name;
+    const old = conns.get(p.id); if (old && old!==c) try{ old.close(); }catch(e){}
+    conns.set(p.id, c); p.online = true;
+    if (H.phase!=="lobby") toast(p.name+" è connesso");
+    hostBroadcast();
+  } else if (d.t==="roll"){
+    let pid = null; for (const [k,cc] of conns) if (cc===c) pid=k;
+    if (H.phase==="play" && H.players[H.turn].id===pid){ doRoll(H); hostBroadcast(); }
+  }
+}
+
+function startGuest(code){
+  mode = "guest"; roomCode = code; S = null;
+  localStorage.gdoGuest = JSON.stringify({code, t:Date.now()});
+  show("lobby"); $("lobbyCodeWrap").style.display="none"; $("lobbyLinkWrap").textContent="";
+  $("lobbyTitle").textContent = "Partita "+code; $("lobbyPlayers").innerHTML=""; $("startBtn").style.display="none";
+  $("lobbyMsg").textContent = "Connessione…";
+  peer = new Peer(peerOpts());
+  peer.on("open", guestConnect);
+  peer.on("disconnected", ()=>{ setTimeout(()=>{ if (peer && !peer.destroyed) peer.reconnect(); }, 1500); });
+  peer.on("error", e=>{
+    if (e.type==="peer-unavailable"){ guestStatus(`Partita ${code} non trovata. Riprovo…`); scheduleRetry(); }
+    else if (e.type==="network" || e.type==="server-error" || e.type==="socket-error"){ guestStatus("Problema di rete, riprovo…"); scheduleRetry(); }
+  });
+}
+function guestStatus(t){ if ($("lobby").classList.contains("on")) $("lobbyMsg").textContent=t; netStatus("🟠 "+t); }
+function scheduleRetry(){ clearTimeout(retryT); retryT = setTimeout(()=>{ if (mode==="guest") guestConnect(); }, 2500); }
+function guestConnect(){
+  if (!peer || peer.destroyed) return;
+  if (peer.disconnected){ peer.reconnect(); scheduleRetry(); return; }
+  if (conn) try{ conn.close(); }catch(e){}
+  const c = conn = peer.connect(PREFIX+roomCode, { reliable:true });
+  const to = setTimeout(()=>{ if (!c.open && conn===c){ guestStatus("Nessuna risposta, riprovo…"); scheduleRetry(); } }, 8000);
+  c.on("open", ()=>{ clearTimeout(to); c.send({ t:"hello", pid:myPid, name:myName() }); netStatus("🟢 Connesso alla partita "+roomCode); });
+  c.on("data", d=>{
+    if (d.t==="state") applyState(d.s);
+    else if (d.t==="err"){ toast(d.m, 3500); leave(); $("homeErr").textContent = d.m; }
+  });
+  c.on("close", ()=>{ clearTimeout(to); if (conn===c && mode==="guest"){ guestStatus("Connessione persa, riconnessione…"); scheduleRetry(); } });
+}
+
+function renderLobby(){
+  const pl = (S||H).players;
+  $("lobbyPlayers").innerHTML = pl.map(p=>`<div class="pl"><span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b>${p.id===myPid?" (tu)":""}${pl[0]===p?" 👑":""}</div>`).join("");
+  if (mode==="host"){
+    $("lobbyTitle").textContent="Partita online"; $("lobbyCodeWrap").style.display=""; $("startBtn").style.display="";
+    $("lobbyCode").textContent = roomCode;
+    const link = location.origin + location.pathname + "?room=" + roomCode;
+    $("lobbyLinkWrap").innerHTML = location.protocol.startsWith("http") ? `oppure apri: <b>${esc(link)}</b>` : "";
+    $("startBtn").disabled = pl.length<2;
+    if (peer && peer.open) $("lobbyMsg").textContent = pl.length<2 ? "In attesa di altri giocatori…" : `${pl.length} giocatori pronti!`;
+  } else {
+    $("lobbyMsg").textContent = "Connesso! In attesa che l'host inizi la partita…";
+  }
+}
+
+$("hostBtn").onclick = ()=>{ $("homeErr").textContent=""; startHost(newCode()); };
+$("joinBtn").onclick = ()=>{
+  const code = $("codeIn").value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4}$/.test(code)){ $("homeErr").textContent = "Inserisci il codice di 4 caratteri."; return; }
+  $("homeErr").textContent=""; startGuest(code);
+};
+$("codeIn").addEventListener("keydown", e=>{ if (e.key==="Enter") $("joinBtn").click(); });
+$("startBtn").onclick = ()=>{ if (mode==="host" && H.players.length>=2){ H = Object.assign(newState(H.players), {}); H.players.forEach(p=>p.online = p.id===myPid || conns.has(p.id)); hostBroadcast(); } };
+
+$("rollBtn").onclick = ()=>{
+  if (!isMyTurn() || animating) return;
+  $("rollBtn").disabled = true;
+  if (mode==="local"){ const ns = JSON.parse(JSON.stringify(S)); doRoll(ns); applyState(ns); }
+  else if (mode==="host"){ doRoll(H); hostBroadcast(); }
+  else if (conn && conn.open){ conn.send({t:"roll"}); }
+  else { toast("Non connesso, attendi…"); $("rollBtn").disabled=false; }
+};
+$("againBtn").onclick = ()=>{
+  $("win").classList.remove("on");
+  const ps = S.players.map(p=>({id:p.id, name:p.name, online:p.online}));
+  if (mode==="local"){ S=null; applyState(newState(ps)); }
+  else if (mode==="host"){ H = newState(ps); hostBroadcast(); }
+};
+
+function leave(){
+  clearTimeout(retryT);
+  if (mode==="host") localStorage.removeItem("gdoHost");
+  if (mode==="guest") localStorage.removeItem("gdoGuest");
+  mode = null; S = null; H = null; animating=false; pending=null;
+  conns.clear(); if (conn) try{ conn.close(); }catch(e){} conn=null;
+  if (peer) try{ peer.destroy(); }catch(e){} peer=null;
+  $("win").classList.remove("on");
+  document.querySelectorAll(".token").forEach(t=>t.remove());
+  if (wakeLock) wakeLock.release().catch(()=>{});
+  $("lobbyCodeWrap").style.display=""; $("startBtn").style.display="";
+  if (location.search) history.replaceState(null,"",location.pathname + (qs.get("peerhost") ? "?"+[...qs].filter(([k])=>k.startsWith("peer")).map(([k,v])=>k+"="+v).join("&") : ""));
+  checkResume(); show("home");
+}
+document.querySelectorAll(".back").forEach(b=>b.onclick = ()=>leave());
+$("quitBtn").onclick = ()=>{ if (mode==="local" || confirm("Vuoi davvero uscire dalla partita?")) leave(); };
+$("winQuit").onclick = ()=>leave();
+
+// Riprendi una partita ospitata (es. dopo che il tablet ha ricaricato la pagina)
+function checkResume(){
+  let sv = null; try{ sv = JSON.parse(localStorage.gdoHost||"null"); }catch(e){}
+  const ok = sv && sv.H && sv.H.phase==="play" && Date.now()-sv.t < 6*3600e3;
+  $("resumeBtn").style.display = ok ? "" : "none";
+  if (ok){ $("resumeBtn").textContent = `↩ Riprendi partita ${sv.code}`; $("resumeBtn").onclick = ()=>startHost(sv.code, sv.H); return; }
+  let g = null; try{ g = JSON.parse(localStorage.gdoGuest||"null"); }catch(e){}
+  if (g && Date.now()-g.t < 6*3600e3){
+    $("resumeBtn").style.display = ""; $("resumeBtn").textContent = `↩ Rientra nella partita ${g.code}`;
+    $("resumeBtn").onclick = ()=>startGuest(g.code);
+  }
+}
+checkResume();
+
+// Link diretto ?room=XXXX
+if (qs.get("room")){ $("codeIn").value = qs.get("room").toUpperCase().slice(0,4); setTimeout(()=>$("nameIn").focus(), 100); }
+</script>
+</body>
+</html>
